@@ -40,12 +40,20 @@ function pub_publicar(array $empresa, array $filas, string $desde, string $hasta
 {
     $dir = UPLOAD_DIR . '/informes_mant';
     if (!is_dir($dir) && !mkdir($dir, 0755, true)) throw new RuntimeException('No se pudo crear la carpeta de informes.');
-    $n = (int)val('SELECT COALESCE(MAX(consecutivo), 0) + 1 FROM mant_publicados');
+    $n = max((int)val('SELECT COALESCE(MAX(consecutivo), 0) FROM mant_publicados'), (int)ajuste('mant_pub_ultimo', 0)) + 1;
     $pdf = mant_informe_pdf($empresa, $filas, $desde, $hasta, $obs, pub_codigo(['consecutivo' => $n]));
     $archivo = bin2hex(random_bytes(16)) . '.pdf';
     if (!file_put_contents("$dir/$archivo", $pdf->output())) throw new RuntimeException('No se pudo guardar el PDF.');
     return (int)insert('mant_publicados', ['consecutivo' => $n, 'empresa_id' => (int)$empresa['id'], 'empresa_nombre' => $empresa['nombre'], 'desde' => $desde, 'hasta' => $hasta,
         'equipos' => count(array_unique(array_column($filas, 'equipo_id'))), 'archivo' => $archivo, 'publicado_por' => (int)user()['id'], 'publicado' => now()]);
+}
+
+/** Borra definitivamente un informe ya anulado (registro y PDF). Se recuerda su número para no volver a usarlo. */
+function pub_eliminar(array $r): void
+{
+    ajuste_set('mant_pub_ultimo', (string)max((int)ajuste('mant_pub_ultimo', 0), (int)$r['consecutivo']));
+    q('DELETE FROM mant_publicados WHERE id = ? AND anulado IS NOT NULL', [(int)$r['id']]);
+    if (is_file(pub_ruta($r))) @unlink(pub_ruta($r));
 }
 
 /** Aviso a los usuarios del cliente con el enlace para descargar (el PDF no va adjunto). */

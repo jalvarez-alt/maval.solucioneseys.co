@@ -1,6 +1,6 @@
 # MAVAL — contexto del proyecto
 
-Documento para retomar el trabajo en un chat nuevo. Última actualización: 2026-12-04 (producción en v1.26.0, BD v20, igual al último commit; ver «Revisión de seguridad»).
+Documento para retomar el trabajo en un chat nuevo. Última actualización: 2026-12-04 (producción en v1.26.1, BD v20, igual al último commit; ver «Revisión de seguridad»).
 
 ## Qué es
 Aplicación web **PHP 8.1+ / MySQL (PDO)**, sin Composer ni Node. Mesa de ayuda (tickets) con avisos por correo, inventario de cómputo y otros equipos (incluye aires acondicionados), planeador de mantenimiento preventivo, roles y permisos, cotizaciones con PDF y envío por correo, gastos, presupuesto, cartera (facturas y abonos) y entradas de dinero. Producción: https://maval.solucioneseys.co (Namecheap, cPanel).
@@ -50,7 +50,7 @@ empresas, usuarios, login_intentos, equipos, equipo_software, equipo_movimientos
 - Mi perfil → «Mi firma» (usuarios con `mantenimiento.aprobar`): se guarda en `uploads/firma_{id}.png|jpg`. El informe de mantenimiento la imprime sobre «Realizado por» solo si todas las filas son del mismo técnico y quien genera el PDF es ese técnico o un administrador. Sin cambios de BD.
 
 ## Informes de mantenimiento publicados (v1.26.0, BD v20)
-- En «Informe para cliente» (solo alcance *todos*) quien tiene `mantenimiento.aprobar` pulsa **Aprobar y publicar**: se genera `IM-0001`, el PDF se guarda inmutable en `uploads/informes_mant/` (nombre aleatorio) y se avisa con enlace a los usuarios de la empresa con permiso `infmant.ver`. Menú Soporte → Informes de mantenimiento (`app/mant_publicados.php`, tabla `mant_publicados`): el cliente (alcance empresa/propios) ve solo los de su empresa, descarga y marca «Recibido a satisfacción»; el equipo ve todos, si fue descargado, y puede anular. La migración v20 da `infmant.ver` a los roles con alcance *empresa*.
+- En «Informe para cliente» (solo alcance *todos*) quien tiene `mantenimiento.aprobar` pulsa **Aprobar y publicar**: se genera `IM-0001`, el PDF se guarda inmutable en `uploads/informes_mant/` (nombre aleatorio) y se avisa con enlace a los usuarios de la empresa con permiso `infmant.ver`. Menú Soporte → Informes de mantenimiento (`app/mant_publicados.php`, tabla `mant_publicados`): el cliente (alcance empresa/propios) ve solo los de su empresa, descarga y marca «Recibido a satisfacción»; el equipo ve todos, si fue descargado, y puede anular. Desde v1.26.1 el administrador puede **eliminar** los anulados (registro y PDF; `ajustes.mant_pub_ultimo` evita reutilizar el número). La migración v20 da `infmant.ver` a los roles con alcance *empresa*.
 
 ## Roles y permisos (v1.4.0)
 - Cada usuario tiene un **rol** (`usuarios.rol_id`). Roles del sistema: Administrador (acceso total, no editable), Usuario y Empresa (permisos editables). Se pueden crear roles propios en *Roles y permisos*.
