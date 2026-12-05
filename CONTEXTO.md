@@ -1,9 +1,9 @@
 # MAVAL — contexto del proyecto
 
-Documento para retomar el trabajo en un chat nuevo. Última actualización: 2026-12-04 (producción en v1.26.2, BD v20, igual al último commit; ver «Revisión de seguridad»).
+Documento para retomar el trabajo en un chat nuevo. Última actualización: 2026-12-05 (producción en **v1.26.2, BD v20**, igual al último commit).
 
 ## Qué es
-Aplicación web **PHP 8.1+ / MySQL (PDO)**, sin Composer ni Node. Mesa de ayuda (tickets) con avisos por correo, inventario de cómputo y otros equipos (incluye aires acondicionados), planeador de mantenimiento preventivo, roles y permisos, cotizaciones con PDF y envío por correo, gastos, presupuesto, cartera (facturas y abonos) y entradas de dinero. Producción: https://maval.solucioneseys.co (Namecheap, cPanel).
+Aplicación web **PHP 8.1+ / MySQL (PDO)**, sin Composer ni Node. Mesa de ayuda (tickets) con avisos por correo, inventario de cómputo y otros equipos (incluye aires acondicionados), planeador de mantenimiento con informes para el cliente, órdenes e informes de servicio, bóvedas de claves, roles y permisos, cotizaciones con PDF y envío por correo, gastos, presupuesto, cartera (facturas y abonos) y entradas de dinero. Producción: https://maval.solucioneseys.co (Namecheap, hosting compartido con cPanel).
 
 ## Ubicación local
 - Proyecto: `C:\xampp\htdocs\maval.solucioneseys.co` (repositorio git: https://github.com/jalvarez-alt/maval.solucioneseys.co, rama `main`).
@@ -14,9 +14,9 @@ Aplicación web **PHP 8.1+ / MySQL (PDO)**, sin Composer ni Node. Mesa de ayuda 
 - `D:\ProyectoX\maval\` contiene la primera descarga (copia vieja; la vigente es la de htdocs).
 
 ## Servidor (SFTP)
-- Config en `.vscode/sftp.json` (extensión SFTP de VS Code). Ojo: ahora tiene `uploadOnSave: true` (sube al guardar); revisar antes de editar archivos sensibles.
-- Despliegue por línea de comandos usado el 2026-10-18: `WinSCP.com /ini=nul /script=...` con `open sftp://USER:PASS@host:21098/ -hostkey=*` y `put` por archivo (rutas locales con `\`; hay que crear `assets/img` si no existe). Los scripts con la contraseña se borran al terminar.
-- Estado de producción: **v1.18.0, BD en versión 12** (última subida el 2026-11-16). Antes de cada despliegue: respaldar la BD (PHP temporal con token) y los archivos que se reemplazan, y comprobar que producción coincide con el último commit (en el pasado hubo cambios hechos directo en el servidor). Tras subir, verificar login, versión de BD, conteos y `error_log`, y borrar los scripts temporales.
+- Config en `.vscode/sftp.json` (extensión SFTP de VS Code). **Riesgo vigente:** tiene `uploadOnSave: true`, así que guardar un archivo en VS Code puede subirlo a producción sin respaldo ni commit; conviene ponerlo en `false`.
+- Despliegue por línea de comandos: `WinSCP.com /ini=nul /script=...` con `open sftp://USER:PASS@host:21098/ -hostkey=*` y `put` por archivo (rutas locales con `\`). Los scripts con la contraseña se borran al terminar.
+- Procedimiento de cada despliegue: commit y push; respaldar los archivos que se reemplazan y comprobar que coinciden con el commit anterior (en el pasado hubo cambios hechos directo en el servidor); si la versión cambia la BD, respaldarla antes (PHP temporal con nombre aleatorio, solo lectura, que se borra enseguida); subir primero las librerías y páginas nuevas; descargar lo subido y compararlo; verificar login (200), cabeceras CSP y, si hubo migración, versión de BD y conteos. Solo se despliega cuando el usuario lo pide.
 - Host `199.188.201.4`, puerto `21098`, usuario `aqreqjec`, `remotePath` = `/home/aqreqjec/maval.solucioneseys.co`.
 - La cuenta **no tiene shell SSH** (solo SFTP) y el MySQL remoto **no acepta conexiones externas**.
 - Para exportar la BD de producción se usó un PHP temporal con token subido por SFTP, ejecutado por HTTPS y borrado de inmediato. Repetir el mismo método si hace falta una copia nueva.
@@ -27,18 +27,18 @@ Aplicación web **PHP 8.1+ / MySQL (PDO)**, sin Composer ni Node. Mesa de ayuda 
 ## Estructura
 - `index.php`: enrutador. `?p=<pagina>` carga `app/pages/<pagina>.php` (lista blanca en el propio `index.php`), exige login y valida CSRF.
 - `login.php`, `logout.php`, `instalar.php` (instalador; en producción ya se eliminó la ejecución, aquí queda `instalar.php.old`), `archivo.php` (entrega de adjuntos con permiso).
-- `app/bootstrap.php`: núcleo (config, PDO, sesión, CSRF, auth, permisos `can()`/`require_perm()`, migraciones, catálogos). `APP_VERSION` 1.18.0, `DB_VERSION` 12. Función `q()` para consultas preparadas, `db()` para el PDO.
-- `app/pages/`: una página por módulo (tickets, inventario, computo*, importar, mantenimiento*, cotizacion*, usuarios, roles, rol_form, empresas, config_correo, gastos, estadisticas, presupuesto, categorias, cartera, factura*, ingresos, perfil, inicio).
+- `app/bootstrap.php`: núcleo (config, PDO, sesión, CSRF, auth, permisos `can()`/`require_perm()`, migraciones, catálogos, `MONEDAS`, `usuario_firma()`). `APP_VERSION` 1.26.2, `DB_VERSION` 20. Función `q()` para consultas preparadas, `db()` para el PDO.
+- `app/pages/`: una página por módulo (tickets, inventario, computo*, importar, mantenimiento*, mant_publicados, cotizacion*, informe*, orden*, boveda*, usuarios, roles, rol_form, empresas*, config_correo, gastos, estadisticas, presupuesto, categorias, cartera*, factura*, ingresos, por_facturar*, perfil, inicio). La lista blanca está en `index.php`.
 - `app/computo.php`, `app/importar.php`, `app/masivo.php`: lógica de inventario de cómputo, importación masiva Excel/CSV y acciones masivas.
 - `app/mail.php` (SMTP propio sin dependencias, ajustes en tabla `ajustes`, plantilla HTML, `despues()` envía tras responder), `app/notificaciones.php` (avisos de tickets y recordatorios de mantenimiento), `app/mantenimiento.php` (lógica del planeador), `app/cotizaciones.php` (totales, datos del emisor y PDF de cotizaciones en 2 formatos), `cron.php` (tarea diaria de recordatorios).
 - `app/lib/`: `xlsx.php` (genera), `xlsx_read.php` (lee), `pdf.php` — librerías propias, sin dependencias.
 - `app/layout_top.php` / `layout_bottom.php`: plantilla.
-- `sql/schema.sql`: esquema (21 tablas; las migraciones de `migrar()` aplican v2 a v10 sobre bases existentes; una instalación nueva queda en v2 y migra sola a la primera visita). La BD se actualiza sola al entrar como administrador tras subir una versión nueva.
+- `sql/schema.sql`: esquema para instalaciones nuevas. `migrar()` (en `bootstrap.php`) aplica las migraciones pendientes hasta `DB_VERSION` en la primera petición tras subir una versión nueva.
 - `assets/`: CSS/JS (se versionan por `filemtime`); `assets/img/banner_cotizacion.png` es el encabezado por defecto de las cotizaciones. `uploads/`: adjuntos (protegidos por `.htaccess`).
 - `maval.zip`: paquete de despliegue anterior. `error_log`: log de PHP del servidor.
 
 ## Base de datos (tablas)
-empresas, usuarios, login_intentos, equipos, equipo_software, equipo_movimientos, tickets, ticket_comentarios, adjuntos, gasto_categorias, gastos, presupuestos, facturas, pagos, **roles, rol_permisos, ajustes, correo_log, mantenimientos, cotizaciones, cotizacion_items, cartera_envios, por_facturar, empresa_notificar, informes, informe_filas, ordenes, orden_filas, bovedas, boveda, boveda_acceso, boveda_log** (+ `app_meta`, usada para versionado del esquema).
+empresas, usuarios, login_intentos, equipos, equipo_software, equipo_movimientos, tickets, ticket_comentarios, adjuntos, gasto_categorias, gastos, presupuestos, facturas, pagos, **roles, rol_permisos, ajustes, correo_log, mantenimientos, mant_publicados, cotizaciones, cotizacion_items, cartera_envios, por_facturar, empresa_notificar, informes, informe_filas, ordenes, orden_filas, bovedas, boveda, boveda_acceso, boveda_log** (+ `app_meta`, usada para versionado del esquema).
 
 ## Registrar mantenimientos realizados en bloque (v1.25.0)
 - Planeador → «Registrar realizado» (`?p=mantenimiento_form&modo=realizado`, permisos *crear* y *aprobar*): varios equipos, fecha pasada o de hoy, técnico, actividades (vacío = sugeridas por tipo), observaciones y repetición opcional. Cierra la programación pendiente de esa fecha o anterior (no duplica), omite equipos ya registrados ese día y usa `mant_realizar()` (hoja de vida y siguiente programación). Sin cambios de BD.
@@ -72,8 +72,8 @@ empresas, usuarios, login_intentos, equipos, equipo_software, equipo_movimientos
 - Páginas: `informes` (lista y filtros), `informe_form` (crear/editar; `?tipo=` y `?cotizacion=` para precargar), `informe` (vista, PDF con `?pdf=ver|bajar`, finalizar/reabrir, envío por correo con la cuenta de cotizaciones). El PDF (`inf_pdf()`) reutiliza banner, colores y pie de las cotizaciones e incluye las fotos JPG/PNG (se reducen si el servidor tiene GD). Un informe finalizado solo se edita reabriéndolo.
 - Integración: la cotización *Aceptada* tiene «Crear informe»; el informe finalizado tiene «Pasar a por facturar» (`por_facturar_form?informe=ID`, toma la cotización y su valor si la hay).
 
-## Usuarios a notificar por empresa (v1.16.0)
-- Tabla `empresa_notificar` (empresa_id, usuario_id; DB v11). En Empresas → editar se marcan los usuarios activos que reciben correo cuando se **crea** un ticket de esa empresa y (v1.16.2) en cada **respuesta pública** y **cambio de estado** (`notificar_ticket()` al final del cierre, en `app/notificaciones.php`; no en asignaciones ni notas internas). No se repite a quien ya recibe aviso como solicitante o soporte, ni al autor del ticket.
+## Usuarios a notificar por empresa (v1.16.0, reemplazado en v1.21.0)
+- Hoy el formulario de empresa usa «Correos a notificar» (ver «Correo y notificaciones»). La tabla `empresa_notificar` (BD v11) sigue leyéndose en `notificar_ticket()` pero ya no se edita.
 
 ## Condiciones comerciales ajustadas al cuadro (v1.17.1)
 - En el PDF de la cotización con ítems (`cot_pdf_items()`), cada condición (validez, tiempo de entrega, forma de pago) se parte en renglones con `SimplePdf::wrap()` para no salirse del cuadro; los dos cuadros inferiores crecen por igual si hace falta. «Forma de pago» ahora lleva «:» como las demás y las condiciones vacías no se muestran.
@@ -91,10 +91,10 @@ empresas, usuarios, login_intentos, equipos, equipo_software, equipo_movimientos
 - Módulo `porfacturar` (menú *Finanzas → Por facturar*, con contador de pendientes): lista de trabajos/servicios realizados que aún no tienen factura. Tabla `por_facturar` (BD v10): fecha, cliente y NIT, concepto, detalle, valor, referencia, empresa que factura, fecha prevista de facturación, estado (Pendiente / Facturado / Descartado), enlace a la factura (`factura_id`) o número manual (`factura_numero`) y a la cotización (`cotizacion_id`). Páginas `por_facturar` (indicadores, filtros, Excel, pendiente por cliente) y `por_facturar_form`.
 - **Facturar**: el botón abre `factura_form?pendiente=ID` ya precargado (empresa, cliente, NIT, concepto, subtotal = valor); al guardar la factura el pendiente pasa a *Facturado* y queda enlazado. También se puede marcar *ya facturado por fuera* (con número opcional), descartar y reabrir.
 - Una cotización **Aceptada** muestra «Pasar a por facturar» (precarga cliente, valor total y referencia) y luego «Ya está en Por facturar». El inicio muestra el total pendiente y cuántos tienen fecha vencida.
-- Permisos del módulo: ver / crear / editar / eliminar / *aprobar* (facturar, marcar facturado, descartar, reabrir). Facturar además exige `cartera.crear`. Pendiente de desplegar.
+- Permisos del módulo: ver / crear / editar / eliminar / *aprobar* (facturar, marcar facturado, descartar, reabrir). Facturar además exige `cartera.crear`.
 
 ## Categorías desde el presupuesto (v1.14.0)
-- En *Estadísticas y presupuesto → Presupuesto* las categorías (Agua y alcantarillado, Arriendo…) se pueden **renombrar** (lápiz), **agregar** («Agregar categoría») y **quitar** (papelera) sin salir de la página y sin perder lo digitado en la tabla: las acciones `cat_crear`, `cat_renombrar` y `cat_quitar` responden JSON (en `presupuesto.php`). Permisos del módulo *categorias* (crear / editar / eliminar). Quitar: si la categoría no tiene gastos se elimina (su presupuesto se borra en cascada); si tiene gastos solo se desactiva. Son las mismas categorías de *Categorías de gasto* y de Gastos. Sin cambios de BD. Pendiente de desplegar.
+- En *Estadísticas y presupuesto → Presupuesto* las categorías (Agua y alcantarillado, Arriendo…) se pueden **renombrar** (lápiz), **agregar** («Agregar categoría») y **quitar** (papelera) sin salir de la página y sin perder lo digitado en la tabla: las acciones `cat_crear`, `cat_renombrar` y `cat_quitar` responden JSON (en `presupuesto.php`). Permisos del módulo *categorias* (crear / editar / eliminar). Quitar: si la categoría no tiene gastos se elimina (su presupuesto se borra en cascada); si tiene gastos solo se desactiva. Son las mismas categorías de *Categorías de gasto* y de Gastos. Sin cambios de BD.
 
 ## Cartera por cliente y estados de cuenta (v1.13.0, traída de producción)
 - Página `?p=cartera_cliente` (`app/pages/cartera_cliente.php`, lógica en `app/cartera_estado.php`): agrupa por cliente las facturas pendientes (el cliente se identifica por su nombre normalizado, `car_cli_clave()`, y se unen nombres con el mismo NIT) y arma el **estado de cuenta** que se envía por correo; cada envío queda en la tabla `cartera_envios` (BD v9: fecha, cliente, destinatarios, asunto, mensaje, facturas, saldo, resultado). Permiso nuevo `cartera.administrar` = enviar estados de cuenta. `enviar_correo()` acepta `desde_nombre` y `correo_plantilla()` un pie personalizado; el registro `correo_log` ya no se purga a los 90 días. Cartera muestra «Por cliente» y los clientes con mayor saldo enlazan a esa página.
@@ -134,6 +134,14 @@ empresas, usuarios, login_intentos, equipos, equipo_software, equipo_movimientos
 - Probar correos sin buzón real con un servidor SMTP falso en PHP (`stream_socket_server` en 127.0.0.1:2525) y configurar el SMTP de la app hacia él.
 - Para probar permisos crear usuarios y roles de prueba y borrarlos al terminar.
 
+## Entorno local y estado al 2026-12-05
+- Apache y MySQL de XAMPP se encienden a mano. En la BD local quedan 14 mantenimientos **de prueba** de FENOCOL (23/11/2026) y la firma de prueba del administrador en `uploads/`.
+- Imágenes de firma generadas para el administrador: `C:\Users\jalvarez\Documents\firmas\` (se usa la opción 1; no van al repositorio).
+- Producción: los 14 mantenimientos del 23/11/2026 de SERVICIOS TRANSPORTE Y LOGISTICA S.A.S. quedaron registrados **sin técnico**, con repetición semestral (siguiente 24/05/2027).
+- Pendiente del usuario: reemplazar el informe publicado `IM-0002` (salió sin firma) publicando uno nuevo, y comprobar la firma en producción. El aviso por correo al publicar no se ha probado.
+- Pruebas en local: usar usuarios y registros de prueba identificables y borrar **solo** esos (una limpieza general borró un informe local que no era de la prueba).
+- **Piloto en Rust (suspendido por el usuario el 2026-12-04):** `C:\Users\jalvarez\maval-rust` (fuera del repositorio, solo lectura, 127.0.0.1:8765, sin inicio de sesión: no publicar). Rust 1.100.1 GNU instalado en el perfil. El hosting compartido de Namecheap prohíbe procesos permanentes; migrar exigiría un VPS. No hacer nada más sin que el usuario lo pida.
+
 ## Seguridad existente
 bcrypt, CSRF en formularios, bloqueo tras 8 intentos fallidos (15 min), cierre de sesión por inactividad (4 h), adjuntos servidos solo con permiso, `app/`, `sql/` y `uploads/` bloqueadas por `.htaccess`. Límite de adjuntos 10 MB (`.user.ini`).
 
@@ -154,6 +162,6 @@ bcrypt, CSRF en formularios, bloqueo tras 8 intentos fallidos (15 min), cierre d
 
 ## Revisión de seguridad de producción (2026-11-16)
 - **Bien:** HTTPS forzado (301); cookie de sesión `Secure; HttpOnly; SameSite=Lax`; CSRF en todos los POST; consultas preparadas (sin interpolación de datos del usuario); salida escapada con `e()`; contraseñas con bcrypt y mínimo 8 caracteres; límite de 8 intentos fallidos por correo/IP en 15 minutos; `app/`, `sql/` y `uploads/` bloqueados (403); adjuntos solo vía `archivo.php` con permiso; extensiones de adjuntos restringidas con nombre aleatorio; `cron.php` exige token; `debug` apagado; un solo administrador y los roles no administradores sin permisos sensibles.
-- **Hallazgos en el servidor (pendientes de limpiar, requieren autorización):** `maval.zip` descargable públicamente (paquete inicial de oct-12, sin `config.php`), `instalar.php` y `instalar.php.old` accesibles (el instalador ya responde «ya instalada», pero el `.old` expone su código), carpeta `maval/` vacía, `INSTALACION.md` y `error_log` (bloqueados por 403 pero conviene borrarlos o sacarlos de la raíz web). Falta HSTS y CSP, y la cabecera `X-Powered-By` publica la versión de PHP.
+- **Hallazgos de esa revisión (resueltos en v1.18.1):** se quitaron del servidor los archivos sobrantes (`maval.zip`, `instalar.php`, `instalar.php.old`, carpeta `maval/`) y se agregaron HSTS y CSP. Comparación del 2026-12-04: el código de producción coincidía con el repositorio; solo hay de más `.user.ini` y `error_log`.
 - **Endurecimiento desplegado en v1.18.1:** cabeceras HSTS, CSP (jsdelivr y Google Fonts permitidos), Permissions-Policy y sin `X-Powered-By` (`app/bootstrap.php`); el login ya no revela si un correo existe o está inactivo ni por mensaje ni por tiempo (`login.php`); `archivo.php` permite ver las fotos de informes con el permiso `informes.ver` (antes solo el administrador).
 - Otros puntos menores: la clave que cifra la contraseña SMTP se deriva de las credenciales de la BD (AES-CBC sin HMAC); la contraseña SFTP/BD pasó por sesiones de trabajo (rotarlas); el 2026-11-14 hubo un error de conexión a MySQL en producción (transitorio, quedó en `error_log`).
