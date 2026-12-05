@@ -143,14 +143,18 @@ function mant_informe_pdf(array $empresa, array $filas, string $desde, string $h
     if ($y + 90 > $limite) $nueva();
     $y += 56;
     // Firma del técnico: solo si todo el informe es de un mismo técnico y lo genera él mismo o un administrador
-    // (así nadie más, como un usuario del cliente, obtiene un documento firmado en su nombre)
+    // (así nadie más, como un usuario del cliente, obtiene un documento firmado en su nombre).
+    // Si ningún mantenimiento tiene técnico, firma quien lo genera, siempre que sea del equipo que aprueba mantenimientos.
     $idsTec = array_values(array_unique(array_map(fn($r) => (int)$r['tecnico_id'], $filas)));
-    if (count($idsTec) === 1 && $idsTec[0] && ($idsTec[0] === (int)user()['id'] || is_admin()) && ($ruta = usuario_firma($idsTec[0]))
-        && ($img = $pdf->addImage((string)file_get_contents($ruta)))) {
+    $firmaDe = 0; $nombreFirma = (string)($tecnicos[0] ?? $em['firmante']);
+    if ($idsTec === [0]) {
+        if (alcance() === 'todos' && can('mantenimiento', 'aprobar')) { $firmaDe = (int)user()['id']; $nombreFirma = (string)user()['nombre']; }
+    } elseif (count($idsTec) === 1 && ($idsTec[0] === (int)user()['id'] || is_admin())) $firmaDe = $idsTec[0];
+    if ($firmaDe && ($ruta = usuario_firma($firmaDe)) && ($img = $pdf->addImage((string)file_get_contents($ruta)))) {
         $escala = min(200 / $img['w'], 50 / $img['h']);
         $pdf->image($img, $L, $y - 2 - $img['h'] * $escala, $img['w'] * $escala, $img['h'] * $escala);
     }
-    foreach ([[$L, 'Realizado por', (string)($tecnicos[0] ?? $em['firmante']), (string)$em['nombre']], [$L + 292, 'Recibido a satisfacción', 'Nombre y firma', (string)$empresa['nombre']]] as [$x, $rol, $nombre, $org]) {
+    foreach ([[$L, 'Realizado por', $nombreFirma, (string)$em['nombre']], [$L + 292, 'Recibido a satisfacción', 'Nombre y firma', (string)$empresa['nombre']]] as [$x, $rol, $nombre, $org]) {
         $pdf->line($x, $y, $x + 240, $y, COT_NAVY, 0.8);
         $pdf->text($x, $y + 13, $rol, 9.5, true, COT_NAVY);
         $pdf->text($x, $y + 25, $pdf->fit($nombre, 240, 9), 9, false, COT_TEXTO);
