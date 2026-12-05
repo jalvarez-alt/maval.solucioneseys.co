@@ -1,6 +1,6 @@
 # MAVAL — contexto del proyecto
 
-Documento para retomar el trabajo en un chat nuevo. Última actualización: 2026-11-16 (local en v1.24.0, BD v19; producción en v1.23.0, BD v18; ver «Revisión de seguridad»).
+Documento para retomar el trabajo en un chat nuevo. Última actualización: 2026-12-04 (producción en v1.25.0, BD v19, igual al último commit; ver «Revisión de seguridad»).
 
 ## Qué es
 Aplicación web **PHP 8.1+ / MySQL (PDO)**, sin Composer ni Node. Mesa de ayuda (tickets) con avisos por correo, inventario de cómputo y otros equipos (incluye aires acondicionados), planeador de mantenimiento preventivo, roles y permisos, cotizaciones con PDF y envío por correo, gastos, presupuesto, cartera (facturas y abonos) y entradas de dinero. Producción: https://maval.solucioneseys.co (Namecheap, cPanel).
@@ -39,6 +39,12 @@ Aplicación web **PHP 8.1+ / MySQL (PDO)**, sin Composer ni Node. Mesa de ayuda 
 
 ## Base de datos (tablas)
 empresas, usuarios, login_intentos, equipos, equipo_software, equipo_movimientos, tickets, ticket_comentarios, adjuntos, gasto_categorias, gastos, presupuestos, facturas, pagos, **roles, rol_permisos, ajustes, correo_log, mantenimientos, cotizaciones, cotizacion_items, cartera_envios, por_facturar, empresa_notificar, informes, informe_filas, ordenes, orden_filas, bovedas, boveda, boveda_acceso, boveda_log** (+ `app_meta`, usada para versionado del esquema).
+
+## Registrar mantenimientos realizados en bloque (v1.25.0)
+- Planeador → «Registrar realizado» (`?p=mantenimiento_form&modo=realizado`, permisos *crear* y *aprobar*): varios equipos, fecha pasada o de hoy, técnico, actividades (vacío = sugeridas por tipo), observaciones y repetición opcional. Cierra la programación pendiente de esa fecha o anterior (no duplica), omite equipos ya registrados ese día y usa `mant_realizar()` (hoja de vida y siguiente programación). Sin cambios de BD.
+
+## Informe de mantenimientos para el cliente (v1.25.0)
+- Planeador → «Informe para cliente» (`?p=mantenimiento_informe`, permiso *ver*, respeta el alcance del usuario): empresa, rango de fechas y observaciones generales; vista previa y PDF (`mant_informe_pdf()` en `app/mantenimiento.php`) con resumen por tipo, tabla de equipos, actividades y firmas. No se guarda ni se envía por correo.
 
 ## Roles y permisos (v1.4.0)
 - Cada usuario tiene un **rol** (`usuarios.rol_id`). Roles del sistema: Administrador (acceso total, no editable), Usuario y Empresa (permisos editables). Se pueden crear roles propios en *Roles y permisos*.

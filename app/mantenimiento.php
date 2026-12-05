@@ -46,3 +46,108 @@ function mant_badge(array $m): string
     if ($d === 0) return badge('Hoy', 'warning');
     return badge($d <= 7 ? 'En ' . $d . ($d === 1 ? ' día' : ' días') : 'Programado', $d <= 7 ? 'warning' : 'info');
 }
+
+/** Mantenimientos realizados de una empresa entre dos fechas (respeta el alcance del usuario). */
+function mant_informe_filas(int $empresaId, string $desde, string $hasta): array
+{
+    [$es, $ep] = equipo_scope('eq');
+    return all("SELECT m.*, eq.codigo, eq.tipo, eq.marca, eq.modelo, eq.serial, eq.ubicacion, eq.responsable, t.nombre AS tecnico
+        FROM mantenimientos m JOIN equipos eq ON eq.id = m.equipo_id LEFT JOIN usuarios t ON t.id = m.tecnico_id
+        WHERE m.estado = 'Realizado' AND eq.empresa_id = ? AND m.fecha_realizada BETWEEN ? AND ? AND $es
+        ORDER BY m.fecha_realizada, eq.tipo, eq.codigo", array_merge([$empresaId, $desde, $hasta], $ep));
+}
+
+/** PDF del informe de mantenimientos para el cliente (mismo encabezado, colores y pie de las cotizaciones). */
+function mant_informe_pdf(array $empresa, array $filas, string $desde, string $hasta, string $obs = ''): SimplePdf
+{
+    require_once APP_DIR . '/cotizaciones.php';
+    $em = cot_emisor();
+    $pdf = new SimplePdf(false);
+    $L = 40.0; $W = 532.0; $limite = 706.0; $y = 24.0;
+    $pie = function () use ($pdf, $em, $L, $W) {
+        $pdf->text($L, 721, 'Informe de mantenimiento', 8, false, COT_GRIS);
+        $pdf->text($L, 721, 'Página ' . $pdf->pageNo() . ' de {nb}', 8, false, COT_GRIS, 'R', $W);
+        cot_pie_contacto($pdf, $em);
+    };
+    $nueva = function () use ($pdf, $pie, &$y) { $pie(); $pdf->addPage(); $y = 40.0; };
+
+    $pdf->addPage();
+    if ($banner = cot_banner($pdf)) { $bw = 300.0; $bh = $bw * $banner['h'] / $banner['w']; $pdf->image($banner, (612 - $bw) / 2, $y, $bw, $bh); $y += $bh + 8; }
+    else { $pdf->text($L, $y + 20, (string)$em['nombre'], 20, true, COT_NAVY); $y += 40; }
+    cot_acento($pdf, $L, $y, $W);
+    $y += 24;
+    $pdf->text($L, $y, 'INFORME DE MANTENIMIENTO PREVENTIVO', 13, true, COT_NAVY);
+    $pdf->text($L, $y, $em['ciudad'] . ', ' . fecha_larga(today()), 9.5, false, COT_GRIS, 'R', $W);
+    $y += 20;
+    $tecnicos = array_values(array_unique(array_filter(array_column($filas, 'tecnico'))));
+    $datos = [['Cliente:', $empresa['nombre']], ['NIT:', $empresa['nit'] ?? ''], ['Periodo:', $desde === $hasta ? fdate($desde) : fdate($desde) . ' al ' . fdate($hasta)], ['Técnico:', implode(', ', $tecnicos)]];
+    foreach ($datos as [$k, $val]) {
+        if ((string)$val === '') continue;
+        $pdf->text($L, $y, $k, 9.5, false, COT_GRIS);
+        $pdf->text($L + 60, $y, $pdf->fit((string)$val, $W - 60, 9.5, true), 9.5, true, COT_TEXTO);
+        $y += 13.5;
+    }
+    // Resumen por tipo de equipo (cada equipo cuenta una vez)
+    $porTipo = [];
+    foreach ($filas as $r) $porTipo[$r['tipo']][$r['equipo_id']] = true;
+    $resumen = [];
+    foreach ($porTipo as $tipo => $ids) $resumen[] = $tipo . ': ' . count($ids);
+    $y += 6;
+    $total = count(array_unique(array_column($filas, 'equipo_id')));
+    foreach ($pdf->wrap('Equipos atendidos: ' . $total . '  (' . implode(' · ', $resumen) . ')  ·  Mantenimientos realizados: ' . count($filas), $W - 20, 9.5, true) as $k => $ln) {
+        $pdf->rect($L, $y, $W, 18, COT_TINTE);
+        $pdf->text($L + 10, $y + 12.5, $ln, 9.5, true, COT_NAVY);
+        $y += 18;
+    }
+    $y += 12;
+
+    $cols = [['#', 22], ['Código', 58], ['Equipo', 118], ['Responsable', 90], ['Fecha', 52], ['Actividades y observaciones', 192]];
+    $xs = [$L]; foreach ($cols as $c) $xs[] = end($xs) + $c[1];
+    $cabecera = function () use ($pdf, $cols, $xs, $L, $W, &$y) {
+        $pdf->rect($L, $y, $W, 18, COT_NAVY);
+        foreach ($cols as $i => [$t, $w]) $pdf->text($xs[$i] + 4, $y + 12.5, $t, 8.5, true, '#ffffff');
+        $y += 18;
+    };
+    $cabecera();
+    foreach ($filas as $n => $r) {
+        $celdas = [
+            1 => $pdf->wrap((string)$r['codigo'], $cols[1][1] - 8, 8.5),
+            2 => $pdf->wrap(trim($r['tipo'] . ' ' . ($r['marca'] ?? '') . ' ' . ($r['modelo'] ?? '')) . ($r['serial'] ? "\nS/N: " . $r['serial'] : ''), $cols[2][1] - 8, 8.5),
+            3 => $pdf->wrap((string)($r['responsable'] ?: ($r['ubicacion'] ?: '—')), $cols[3][1] - 8, 8.5),
+            4 => [fdate($r['fecha_realizada'])],
+            5 => $pdf->wrap(trim((string)$r['actividades'] . ($r['observaciones'] ? "\nObservaciones: " . $r['observaciones'] : '')) ?: '—', $cols[5][1] - 8, 8.5),
+        ];
+        $renglones = array_slice($celdas[5], 0, 55);   // una fila nunca supera una página
+        $celdas[5] = $renglones;
+        $h = max(array_map('count', $celdas)) * 10.5 + 8;
+        if ($y + $h > $limite) { $nueva(); $cabecera(); }
+        $pdf->rect($L, $y, $W, $h, $n % 2 ? COT_TINTE : '', COT_LINEA, 0.6);
+        foreach ($xs as $i => $x) if ($i > 0 && $i < count($cols)) $pdf->line($x, $y, $x, $y + $h, COT_LINEA, 0.5);
+        $pdf->text($xs[0] + 4, $y + 11.5, (string)($n + 1), 8.5, false, COT_GRIS);
+        foreach ($celdas as $i => $lineas) foreach ($lineas as $k => $ln) $pdf->text($xs[$i] + 4, $y + 11.5 + $k * 10.5, $ln, 8.5, $i === 1, COT_TEXTO);
+        $y += $h;
+    }
+
+    if ($obs !== '') {
+        $y += 20;
+        if ($y + 40 > $limite) $nueva();
+        $pdf->text($L, $y, 'Observaciones generales', 10.5, true, COT_NAVY);
+        $y += 15;
+        foreach (preg_split('/\R/u', $obs) as $parrafo) foreach ($pdf->wrap($parrafo, $W, 9.5) as $ln) {
+            if ($y + 13 > $limite) $nueva();
+            $pdf->text($L, $y, $ln, 9.5, false, COT_TEXTO);
+            $y += 13;
+        }
+    }
+    // Firmas
+    if ($y + 90 > $limite) $nueva();
+    $y += 56;
+    foreach ([[$L, 'Realizado por', (string)($tecnicos[0] ?? $em['firmante']), (string)$em['nombre']], [$L + 292, 'Recibido a satisfacción', 'Nombre y firma', (string)$empresa['nombre']]] as [$x, $rol, $nombre, $org]) {
+        $pdf->line($x, $y, $x + 240, $y, COT_NAVY, 0.8);
+        $pdf->text($x, $y + 13, $rol, 9.5, true, COT_NAVY);
+        $pdf->text($x, $y + 25, $pdf->fit($nombre, 240, 9), 9, false, COT_TEXTO);
+        $pdf->text($x, $y + 37, $pdf->fit($org, 240, 9), 9, false, COT_GRIS);
+    }
+    $pie();
+    return $pdf;
+}

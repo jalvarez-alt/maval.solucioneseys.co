@@ -115,10 +115,12 @@ $mesAct = null;
     <input class="form-control" type="month" name="mes" value="<?= e(get('mes')) ?>" style="max-width:165px" title="Filtrar por mes" onchange="this.form.submit()">
     <button class="btn btn-outline-secondary"><i class="bi bi-search"></i></button>
     <div class="actions">
+      <a class="btn btn-outline-secondary" href="<?= url('mantenimiento_informe') ?>" title="PDF de mantenimientos realizados para entregar al cliente"><i class="bi bi-file-earmark-pdf me-1"></i>Informe para cliente</a>
       <?php if (can('mantenimiento', 'administrar')): ?>
         <a class="btn btn-outline-secondary" href="index.php?<?= e(http_build_query($qs + ['exportar' => 1])) ?>"><i class="bi bi-download me-1"></i>Excel</a>
         <button class="btn btn-outline-primary" form="f-recordar" title="Envía ahora los avisos de próximos mantenimientos y de pendientes"><i class="bi bi-bell me-1"></i>Enviar recordatorios</button>
       <?php endif; ?>
+      <?php if (can('mantenimiento', 'crear') && $puedeAprobar): ?><a class="btn btn-outline-success" href="<?= url('mantenimiento_form', ['modo' => 'realizado']) ?>"><i class="bi bi-check2-circle me-1"></i>Registrar realizado</a><?php endif; ?>
       <?php if (can('mantenimiento', 'crear')): ?><a class="btn btn-primary" href="<?= url('mantenimiento_form') ?>"><i class="bi bi-calendar-plus me-1"></i>Programar</a><?php endif; ?>
     </div>
   </form>

@@ -115,9 +115,11 @@ if ($m) {
 }
 
 // =====================================================================
-// Nueva programación (uno o varios equipos)
+// Nueva programación, o registro de mantenimientos ya realizados (?modo=realizado), de uno o varios equipos
 // =====================================================================
-$title = 'Programar mantenimiento';
+$hecho = get('modo') === 'realizado';
+if ($hecho) require_perm('mantenimiento', 'aprobar');
+$title = $hecho ? 'Registrar mantenimiento realizado' : 'Programar mantenimiento';
 [$es, $ep] = equipo_scope('eq');
 $equipos = all("SELECT eq.id, eq.codigo, eq.tipo, eq.marca, eq.modelo, eq.ubicacion, eq.responsable, emp.nombre AS empresa,
         (SELECT MAX(m.fecha_realizada) FROM mantenimientos m WHERE m.equipo_id = eq.id AND m.estado = 'Realizado') AS ultimo,
@@ -126,17 +128,45 @@ $equipos = all("SELECT eq.id, eq.codigo, eq.tipo, eq.marca, eq.modelo, eq.ubicac
     WHERE $es AND eq.estado <> 'Dado de baja' ORDER BY emp.nombre, eq.tipo, eq.codigo", $ep);
 $porId = array_column($equipos, null, 'id');
 $sel = [];
-$v = ['fecha' => date('Y-m-d', strtotime('+7 days')), 'por_dia' => '', 'finde' => 1, 'per' => 12, 'aviso' => $avisoDef, 'tec' => '', 'act' => '', 'notificar' => 1];
+$v = ['fecha' => $hecho ? today() : date('Y-m-d', strtotime('+7 days')), 'por_dia' => '', 'finde' => 1, 'per' => $hecho ? 0 : 12, 'aviso' => $avisoDef, 'tec' => '', 'act' => '', 'obs' => '', 'notificar' => $hecho ? 0 : 1];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $sel = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['equipos'] ?? [])), fn($i) => isset($porId[$i]))));
     $v = ['fecha' => post('fecha', ''), 'por_dia' => (int)post('por_dia', 0), 'finde' => post('finde') ? 1 : 0, 'per' => (int)post('periodicidad_meses', 0),
-        'aviso' => max(0, min(90, (int)post('aviso_dias', $avisoDef))), 'tec' => post('tecnico_id'), 'act' => (string)post('actividades', ''), 'notificar' => post('notificar') ? 1 : 0];
+        'aviso' => max(0, min(90, (int)post('aviso_dias', $avisoDef))), 'tec' => post('tecnico_id'), 'act' => (string)post('actividades', ''), 'obs' => mb_substr((string)post('observaciones', ''), 0, 2000), 'notificar' => post('notificar') ? 1 : 0];
     $fecha = valid_date($v['fecha']);
     if (!$sel) $errors[] = 'Seleccione al menos un equipo.';
-    if (!$fecha) $errors[] = 'Indique la fecha del primer mantenimiento.';
-    elseif ($fecha < today()) $errors[] = 'La fecha del primer mantenimiento no puede ser anterior a hoy.';
+    if (!$fecha) $errors[] = $hecho ? 'Indique la fecha en que se realizó.' : 'Indique la fecha del primer mantenimiento.';
+    elseif ($hecho && $fecha > today()) $errors[] = 'La fecha de realización no puede ser futura.';
+    elseif (!$hecho && $fecha < today()) $errors[] = 'La fecha del primer mantenimiento no puede ser anterior a hoy.';
     if (!isset(MANT_PERIODOS[$v['per']])) $v['per'] = 0;
+    if (!$errors && $hecho) {
+        $hechos = 0; $omitidos = 0; $siguientes = [];
+        $pdo = db();
+        $pdo->beginTransaction();
+        foreach ($sel as $eid) {
+            if (val("SELECT id FROM mantenimientos WHERE equipo_id = ? AND estado = 'Realizado' AND fecha_realizada = ?", [$eid, $fecha])) { $omitidos++; continue; }
+            $d = [];
+            if ($v['tec']) $d['tecnico_id'] = (int)$v['tec'];
+            if (trim($v['act']) !== '') $d['actividades'] = mb_substr(trim($v['act']), 0, 500);
+            if ($v['per']) $d['periodicidad_meses'] = $v['per'];
+            // Si ya había una programación para esa fecha o anterior, se cierra esa (no se duplica); si no, se crea el registro
+            $m1 = one("SELECT * FROM mantenimientos WHERE equipo_id = ? AND estado = 'Programado' AND fecha_programada <= ? ORDER BY fecha_programada DESC LIMIT 1", [$eid, $fecha]);
+            if ($m1) { if (trim((string)$m1['actividades']) === '') $d += ['actividades' => mb_substr(mant_actividades_base($porId[$eid]['tipo']), 0, 500)]; if ($d) update('mantenimientos', $d, (int)$m1['id']); }
+            else {
+                $m1 = ['id' => insert('mantenimientos', $d + ['equipo_id' => $eid, 'fecha_programada' => $fecha, 'estado' => 'Programado', 'periodicidad_meses' => 0, 'aviso_dias' => $v['aviso'],
+                    'actividades' => mb_substr(mant_actividades_base($porId[$eid]['tipo']), 0, 500), 'creado_por' => $uid, 'creado' => now()])];
+            }
+            $nid = mant_realizar(one('SELECT * FROM mantenimientos WHERE id = ?', [(int)$m1['id']]), $fecha, $v['obs']);
+            if ($nid) $siguientes[] = $nid;
+            $hechos++;
+        }
+        $pdo->commit();
+        if ($siguientes && $v['notificar']) notificar_programacion($siguientes);
+        flash($hechos . ' mantenimiento(s) registrado(s) como realizado(s) el ' . fdate($fecha) . '.'
+            . ($siguientes ? ' Se programó el siguiente de ' . count($siguientes) . ' equipo(s).' : '') . ($omitidos ? " $omitidos ya estaba(n) registrado(s) ese día y se omitió." : ''));
+        redirect(url('mantenimiento', ['estado' => 'realizados']));
+    }
     if (!$errors) {
         // Orden estable (empresa, tipo, código) y reparto por días según el máximo de equipos por día
         $orden = array_flip(array_column($equipos, 'id'));
@@ -168,7 +198,7 @@ $empresasPresentes = array_values(array_filter(array_unique(array_column($equipo
 ?>
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
   <a class="btn btn-sm btn-outline-secondary" href="<?= url('mantenimiento') ?>"><i class="bi bi-arrow-left"></i> Planeador</a>
-  <span class="muted small">Seleccione los equipos del inventario, la fecha y cada cuánto se repite; la programación se genera sola.</span>
+  <span class="muted small"><?= $hecho ? 'Seleccione los equipos atendidos y la fecha en que se hizo el mantenimiento (puede ser pasada).' : 'Seleccione los equipos del inventario, la fecha y cada cuánto se repite; la programación se genera sola.' ?></span>
 </div>
 <?php foreach ($errors as $er): ?><div class="alert alert-danger py-2"><?= e($er) ?></div><?php endforeach; ?>
 <form method="post" class="row g-3">
@@ -201,22 +231,25 @@ $empresasPresentes = array_values(array_filter(array_unique(array_column($equipo
   </div>
   <div class="col-xl-5">
     <div class="panel">
-      <div class="panel-h"><h3>2 · Fechas y responsables</h3></div>
+      <div class="panel-h"><h3><?= $hecho ? '2 · Datos del mantenimiento' : '2 · Fechas y responsables' ?></h3></div>
       <div class="form-grid">
-        <div><label class="form-label req">Fecha del primer mantenimiento</label><input class="form-control" type="date" name="fecha" min="<?= today() ?>" value="<?= e($v['fecha']) ?>" required></div>
+        <div><label class="form-label req"><?= $hecho ? 'Fecha en que se realizó' : 'Fecha del primer mantenimiento' ?></label><input class="form-control" type="date" name="fecha" <?= $hecho ? 'max' : 'min' ?>="<?= today() ?>" value="<?= e($v['fecha']) ?>" required></div>
+        <?php if (!$hecho): ?>
         <div><label class="form-label">Máximo de equipos por día</label><input class="form-control" type="number" min="0" name="por_dia" value="<?= e($v['por_dia'] ?: '') ?>" placeholder="Todos el mismo día"><div class="form-text">Si hay más, continúan los días siguientes.</div></div>
         <div class="full"><div class="form-check"><input class="form-check-input" type="checkbox" name="finde" value="1" id="fd" <?= $v['finde'] ? 'checked' : '' ?>><label class="form-check-label small" for="fd">Saltar sábados y domingos</label></div></div>
+        <?php endif; ?>
         <div><label class="form-label">Se repite</label><select class="form-select" name="periodicidad_meses"><?= options(MANT_PERIODOS, $v['per']) ?></select></div>
         <div><label class="form-label">Avisar con … días de anticipación</label><input class="form-control" type="number" min="0" max="90" name="aviso_dias" value="<?= (int)$v['aviso'] ?>"></div>
         <div class="full"><label class="form-label">Técnico responsable</label><select class="form-select" name="tecnico_id"><option value="">— Sin asignar —</option><?= options($tecnicos, $v['tec']) ?></select></div>
         <div class="full"><label class="form-label">Actividades a realizar</label><textarea class="form-control" name="actividades" rows="3" placeholder="Vacío = actividades sugeridas según el tipo de equipo (computador, aire acondicionado, impresora…)"><?= e($v['act']) ?></textarea></div>
+        <?php if ($hecho): ?><div class="full"><label class="form-label">Observaciones (qué se hizo, repuestos, hallazgos)</label><textarea class="form-control" name="observaciones" rows="3"><?= e($v['obs']) ?></textarea></div><?php endif; ?>
         <?php if (correo_activo()): ?>
-        <div class="full"><div class="form-check"><input class="form-check-input" type="checkbox" name="notificar" value="1" id="nt" <?= $v['notificar'] ? 'checked' : '' ?>><label class="form-check-label small" for="nt">Informar las fechas por correo a los responsables de los equipos y al técnico</label></div></div>
+        <div class="full"><div class="form-check"><input class="form-check-input" type="checkbox" name="notificar" value="1" id="nt" <?= $v['notificar'] ? 'checked' : '' ?>><label class="form-check-label small" for="nt"><?= $hecho ? 'Si se repite, informar por correo la próxima fecha a los responsables y al técnico' : 'Informar las fechas por correo a los responsables de los equipos y al técnico' ?></label></div></div>
         <?php else: ?>
         <div class="full small muted"><i class="bi bi-envelope-slash me-1"></i>El correo no está activo: no se enviarán avisos. <?= can('config', 'ver') ? '<a href="' . url('config_correo') . '">Configurarlo</a>' : '' ?></div>
         <?php endif; ?>
       </div>
-      <div class="form-actions"><button class="btn btn-primary"><i class="bi bi-calendar-plus me-1"></i>Generar programación</button><a class="btn btn-outline-secondary" href="<?= url('mantenimiento') ?>">Cancelar</a></div>
+      <div class="form-actions"><button class="btn btn-primary"><i class="bi <?= $hecho ? 'bi-check2-circle' : 'bi-calendar-plus' ?> me-1"></i><?= $hecho ? 'Registrar como realizados' : 'Generar programación' ?></button><a class="btn btn-outline-secondary" href="<?= url('mantenimiento') ?>">Cancelar</a></div>
     </div>
   </div>
 </form>
