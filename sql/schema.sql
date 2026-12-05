@@ -541,3 +541,24 @@ CREATE TABLE IF NOT EXISTS boveda_log (
   ip VARCHAR(45) NULL,
   KEY ix_boveda_log_fecha (fecha)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--- v20: informes de mantenimiento publicados
+CREATE TABLE IF NOT EXISTS mant_publicados (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  consecutivo INT UNSIGNED NOT NULL,
+  empresa_id INT UNSIGNED NOT NULL,
+  empresa_nombre VARCHAR(150) NOT NULL,
+  desde DATE NOT NULL,
+  hasta DATE NOT NULL,
+  equipos INT NOT NULL DEFAULT 0,
+  archivo VARCHAR(60) NOT NULL,
+  publicado_por INT UNSIGNED NULL,
+  publicado DATETIME NOT NULL,
+  anulado DATETIME NULL,
+  anulado_por INT UNSIGNED NULL,
+  descargado DATETIME NULL,
+  recibido DATETIME NULL,
+  recibido_por INT UNSIGNED NULL,
+  recibido_nombre VARCHAR(120) NULL,
+  UNIQUE KEY uq_mant_pub (consecutivo)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

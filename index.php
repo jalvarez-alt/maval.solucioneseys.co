@@ -8,7 +8,7 @@ $pages = [
     'inicio', 'perfil',
     'tickets', 'ticket', 'ticket_form',
     'inventario', 'equipo', 'equipo_form', 'computo', 'computo_lista', 'computo_form', 'importar',
-    'mantenimiento', 'mantenimiento_form', 'mantenimiento_informe',
+    'mantenimiento', 'mantenimiento_form', 'mantenimiento_informe', 'mant_publicados',
     'cotizaciones', 'cotizacion', 'cotizacion_form', 'cotizacion_config', 'informes', 'informe', 'informe_form', 'ordenes', 'orden', 'orden_form', 'boveda', 'boveda_form',
     'usuarios', 'usuario_form', 'roles', 'rol_form', 'empresas', 'empresa_form', 'empresas_importar', 'config_correo',
     'gastos', 'gasto_form', 'estadisticas', 'presupuesto', 'categorias',

@@ -7,8 +7,8 @@ declare(strict_types=1);
 define('APP_ROOT', dirname(__DIR__));
 define('APP_DIR', __DIR__);
 define('UPLOAD_DIR', APP_ROOT . '/uploads');
-define('APP_VERSION', '1.25.0');
-define('DB_VERSION', 19);
+define('APP_VERSION', '1.26.0');
+define('DB_VERSION', 20);
 /** Versión de un archivo estático según su fecha de modificación: obliga al navegador a recargarlo cuando cambia. */
 function asset(string $path): string { $f = APP_ROOT . '/' . $path; return $path . '?v=' . (is_file($f) ? filemtime($f) : APP_VERSION); }
 
@@ -148,8 +148,36 @@ function migrar(): void
     if ($v < 17) migrar_v17($run);
     if ($v < 18) migrar_v18($run, $eng);
     if ($v < 19) $run("ALTER TABLE cotizacion_items ADD COLUMN moneda VARCHAR(3) NOT NULL DEFAULT 'COP'", true); // v19: moneda de cada ítem (COP, USD, EUR)
+    if ($v < 20) migrar_v20($run, $eng);
     $run("DELETE FROM app_meta WHERE clave = 'db_version'");
     $run("INSERT INTO app_meta (clave, valor) VALUES ('db_version', '" . DB_VERSION . "')");
+}
+
+/** v20: informes de mantenimiento publicados para el cliente; los roles con alcance «empresa» pueden verlos. */
+function migrar_v20(callable $run, string $eng): void
+{
+    $run('CREATE TABLE IF NOT EXISTS mant_publicados (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  consecutivo INT UNSIGNED NOT NULL,
+  empresa_id INT UNSIGNED NOT NULL,
+  empresa_nombre VARCHAR(150) NOT NULL,
+  desde DATE NOT NULL,
+  hasta DATE NOT NULL,
+  equipos INT NOT NULL DEFAULT 0,
+  archivo VARCHAR(60) NOT NULL,
+  publicado_por INT UNSIGNED NULL,
+  publicado DATETIME NOT NULL,
+  anulado DATETIME NULL,
+  anulado_por INT UNSIGNED NULL,
+  descargado DATETIME NULL,
+  recibido DATETIME NULL,
+  recibido_por INT UNSIGNED NULL,
+  recibido_nombre VARCHAR(120) NULL,
+  UNIQUE KEY uq_mant_pub (consecutivo)
+)' . $eng);
+    foreach (all("SELECT id FROM roles WHERE alcance = 'empresa'") as $rol) {
+        if (!val("SELECT id FROM rol_permisos WHERE rol_id = ? AND modulo = 'infmant' AND accion = 'ver'", [$rol['id']])) insert('rol_permisos', ['rol_id' => $rol['id'], 'modulo' => 'infmant', 'accion' => 'ver']);
+    }
 }
 
 /** v18: bóvedas de claves de los clientes (una por cliente; los secretos van cifrados; ver app/boveda.php). */
@@ -404,6 +432,8 @@ function now(): string { return date('Y-m-d H:i:s'); }
 function today(): string { return date('Y-m-d'); }
 const MONEDAS = ['COP' => ['Peso colombiano (COP)', '$ ', 0], 'USD' => ['Dólar estadounidense (USD)', 'US$ ', 2], 'EUR' => ['Euro (EUR)', '€ ', 2]];
 function money($v, string $moneda = 'COP'): string { $m = MONEDAS[$moneda] ?? MONEDAS['COP']; return $m[1] . number_format((float)$v, $m[2], ',', '.'); }
+/** Imagen de la firma de un usuario (se sube en «Mi perfil»; uploads/ no es público), o null. */
+function usuario_firma(int $uid): ?string { return (glob(UPLOAD_DIR . '/firma_' . $uid . '.{png,jpg}', GLOB_BRACE) ?: [])[0] ?? null; }
 function num($v, int $d = 0): string { return number_format((float)$v, $d, ',', '.'); }
 function fdate(?string $d, bool $time = false): string
 {
@@ -701,6 +731,8 @@ const MODULOS = [
     'mantenimiento' => ['Planeador de mantenimiento', 'calendar-check', [
         'ver' => 'Consultar la programación', 'crear' => 'Programar mantenimientos', 'editar' => 'Reprogramar y editar', 'eliminar' => 'Eliminar programaciones',
         'aprobar' => 'Registrar mantenimientos como realizados o cancelarlos', 'administrar' => 'Enviar recordatorios manuales y exportar']],
+    'infmant' => ['Informes de mantenimiento publicados', 'file-earmark-check', [
+        'ver' => 'Descargar los informes publicados de su empresa y confirmar el recibido (los publica quien aprueba mantenimientos)']],
     'cotizaciones' => ['Cotizaciones', 'file-earmark-text', [
         'ver' => 'Consultar cotizaciones y descargar el PDF', 'crear' => 'Crear y duplicar cotizaciones', 'editar' => 'Editar cotizaciones', 'eliminar' => 'Eliminar cotizaciones',
         'aprobar' => 'Enviar por correo y cambiar el estado (aceptada, rechazada, anulada)', 'administrar' => 'Configurar la cuenta de correo, los datos de la empresa, el logo y el consecutivo']],

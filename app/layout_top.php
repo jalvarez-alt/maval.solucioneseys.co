@@ -51,6 +51,7 @@ function nav_item(string $page, string $icon, string $label, string $current, st
       <?php if (can('inventario')) echo nav_item('inventario', 'phone', 'Otros equipos', $p); ?>
       <?php if (can('boveda')) echo nav_item('boveda', 'shield-lock', 'Bóveda de claves', $p); ?>
       <?php if (can('mantenimiento')) echo nav_item('mantenimiento', 'calendar-check', 'Planeador de mantenimiento', $p, $mantVencidos ? '<em class="cnt" style="background:#b91c1c" title="Mantenimientos vencidos">' . $mantVencidos . '</em>' : ''); ?>
+      <?php if (can('infmant') || (alcance() === 'todos' && can('mantenimiento', 'aprobar'))) echo nav_item('mant_publicados', 'file-earmark-check', 'Informes de mantenimiento', $p); ?>
       <?php if (can('cotizaciones') || can('informes') || can('ordenes')): ?>
       <div class="nav-h">Comercial</div>
       <?php if (can('cotizaciones')) echo nav_item('cotizaciones', 'file-earmark-text', 'Cotizaciones', $p); ?>

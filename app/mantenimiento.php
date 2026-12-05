@@ -58,14 +58,14 @@ function mant_informe_filas(int $empresaId, string $desde, string $hasta): array
 }
 
 /** PDF del informe de mantenimientos para el cliente (mismo encabezado, colores y pie de las cotizaciones). */
-function mant_informe_pdf(array $empresa, array $filas, string $desde, string $hasta, string $obs = ''): SimplePdf
+function mant_informe_pdf(array $empresa, array $filas, string $desde, string $hasta, string $obs = '', string $codigo = ''): SimplePdf
 {
     require_once APP_DIR . '/cotizaciones.php';
     $em = cot_emisor();
     $pdf = new SimplePdf(false);
     $L = 40.0; $W = 532.0; $limite = 706.0; $y = 24.0;
-    $pie = function () use ($pdf, $em, $L, $W) {
-        $pdf->text($L, 721, 'Informe de mantenimiento', 8, false, COT_GRIS);
+    $pie = function () use ($pdf, $em, $L, $W, $codigo) {
+        $pdf->text($L, 721, trim('Informe de mantenimiento ' . $codigo), 8, false, COT_GRIS);
         $pdf->text($L, 721, 'Página ' . $pdf->pageNo() . ' de {nb}', 8, false, COT_GRIS, 'R', $W);
         cot_pie_contacto($pdf, $em);
     };
@@ -76,7 +76,7 @@ function mant_informe_pdf(array $empresa, array $filas, string $desde, string $h
     else { $pdf->text($L, $y + 20, (string)$em['nombre'], 20, true, COT_NAVY); $y += 40; }
     cot_acento($pdf, $L, $y, $W);
     $y += 24;
-    $pdf->text($L, $y, 'INFORME DE MANTENIMIENTO PREVENTIVO', 13, true, COT_NAVY);
+    $pdf->text($L, $y, trim('INFORME DE MANTENIMIENTO PREVENTIVO ' . $codigo), 13, true, COT_NAVY);
     $pdf->text($L, $y, $em['ciudad'] . ', ' . fecha_larga(today()), 9.5, false, COT_GRIS, 'R', $W);
     $y += 20;
     $tecnicos = array_values(array_unique(array_filter(array_column($filas, 'tecnico'))));
@@ -142,6 +142,14 @@ function mant_informe_pdf(array $empresa, array $filas, string $desde, string $h
     // Firmas
     if ($y + 90 > $limite) $nueva();
     $y += 56;
+    // Firma del técnico: solo si todo el informe es de un mismo técnico y lo genera él mismo o un administrador
+    // (así nadie más, como un usuario del cliente, obtiene un documento firmado en su nombre)
+    $idsTec = array_values(array_unique(array_map(fn($r) => (int)$r['tecnico_id'], $filas)));
+    if (count($idsTec) === 1 && $idsTec[0] && ($idsTec[0] === (int)user()['id'] || is_admin()) && ($ruta = usuario_firma($idsTec[0]))
+        && ($img = $pdf->addImage((string)file_get_contents($ruta)))) {
+        $escala = min(200 / $img['w'], 50 / $img['h']);
+        $pdf->image($img, $L, $y - 2 - $img['h'] * $escala, $img['w'] * $escala, $img['h'] * $escala);
+    }
     foreach ([[$L, 'Realizado por', (string)($tecnicos[0] ?? $em['firmante']), (string)$em['nombre']], [$L + 292, 'Recibido a satisfacción', 'Nombre y firma', (string)$empresa['nombre']]] as [$x, $rol, $nombre, $org]) {
         $pdf->line($x, $y, $x + 240, $y, COT_NAVY, 0.8);
         $pdf->text($x, $y + 13, $rol, 9.5, true, COT_NAVY);
