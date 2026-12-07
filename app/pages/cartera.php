@@ -25,7 +25,26 @@ switch ($estado) {
 if ($anio = (int)get('anio', 0)) { $where[] = 'YEAR(f.fecha_emision) = ?'; $params[] = $anio; }
 if ($b = get('b')) { $where[] = '(f.numero LIKE ? OR f.cliente_nombre LIKE ? OR f.cliente_nit LIKE ? OR f.concepto LIKE ?)'; array_push($params, "%$b%", "%$b%", "%$b%", "%$b%"); }
 $w = implode(' AND ', $where);
-$sql = "SELECT f.*, e.nombre AS empresa, COALESCE(p.pagado, 0) AS pagado, $saldo AS saldo $base WHERE $w ORDER BY f.fecha_vencimiento ASC, f.id DESC";
+// Orden elegido en los encabezados de la tabla (por defecto: vencimiento más próximo primero)
+$ordenes = [
+    'numero' => ['Factura', "CAST(SUBSTRING_INDEX(f.numero, '-', -1) AS UNSIGNED) {d}, f.numero {d}"],
+    'cliente' => ['Cliente', 'f.cliente_nombre {d}'],
+    'emision' => ['Emisión', 'f.fecha_emision {d}, f.id {d}'],
+    'vence' => ['Vence', 'f.fecha_vencimiento {d}, f.id {d}'],
+    'total' => ['Total', 'f.total {d}'],
+    'saldo' => ['Saldo', $saldo . ' {d}'],
+];
+$orden = get('orden', 'vence');
+if (!isset($ordenes[$orden])) $orden = 'vence';
+$dir = get('dir', $orden === 'vence' ? 'asc' : 'desc') === 'asc' ? 'asc' : 'desc';
+$sql = "SELECT f.*, e.nombre AS empresa, COALESCE(p.pagado, 0) AS pagado, $saldo AS saldo $base WHERE $w ORDER BY " . str_replace('{d}', strtoupper($dir), $ordenes[$orden][1]);
+/** Encabezado de columna que ordena la tabla; un segundo clic invierte el sentido. */
+$th = function (string $k, string $clase = '') use (&$orden, &$dir, $ordenes, &$qs0) {
+    $activa = $orden === $k;
+    $sig = $activa ? ($dir === 'asc' ? 'desc' : 'asc') : ($k === 'vence' || $k === 'cliente' ? 'asc' : 'desc');
+    return '<th' . ($clase ? ' class="' . $clase . '"' : '') . '><a class="text-reset text-decoration-none nowrap" title="Ordenar" href="index.php?' . e(http_build_query($qs0 + ['orden' => $k, 'dir' => $sig])) . '">'
+        . e($ordenes[$k][0]) . ' <i class="bi bi-' . ($activa ? ($dir === 'asc' ? 'sort-up' : 'sort-down') : 'chevron-expand') . ($activa ? '' : ' opacity-25') . '"></i></a></th>';
+};
 
 if (get('exportar')) {   // Excel (.xlsx) con las mismas columnas que la plantilla de importación
     require_once APP_DIR . '/cartera_importar.php';
@@ -63,7 +82,8 @@ foreach ($pend as $pp) {
 }
 $totPend = array_sum($ed);
 $topClientes = all("SELECT f.cliente_nombre, COUNT(*) n, SUM($saldo) saldo $base WHERE f.anulada = 0 AND $saldo > 0.5" . ($emp ? ' AND f.empresa_id = ' . $emp : '') . " GROUP BY f.cliente_nombre ORDER BY SUM($saldo) DESC LIMIT 6");
-$qs = array_filter(['p' => 'cartera', 'empresa' => $emp ?: null, 'estado' => $estado, 'anio' => get('anio'), 'b' => get('b')]);
+$qs0 = array_filter(['p' => 'cartera', 'empresa' => $emp ?: null, 'estado' => $estado, 'anio' => get('anio'), 'b' => get('b')]);
+$qs = $qs0 + ['orden' => $orden, 'dir' => $dir];
 $anios = range((int)date('Y'), (int)date('Y') - 5);
 ?>
 <div class="tabs">
@@ -108,7 +128,7 @@ $anios = range((int)date('Y'), (int)date('Y') - 5);
 
 <div class="panel">
   <form class="toolbar" method="get">
-    <input type="hidden" name="p" value="cartera"><?php if ($emp): ?><input type="hidden" name="empresa" value="<?= $emp ?>"><?php endif; ?>
+    <input type="hidden" name="p" value="cartera"><input type="hidden" name="orden" value="<?= e($orden) ?>"><input type="hidden" name="dir" value="<?= e($dir) ?>"><?php if ($emp): ?><input type="hidden" name="empresa" value="<?= $emp ?>"><?php endif; ?>
     <select class="form-select" name="estado" data-autosubmit><?= options(['pendientes' => 'Con saldo pendiente', 'vencidas' => 'Vencidas', 'pagadas' => 'Pagadas', 'anuladas' => 'Anuladas', 'todas' => 'Todas'], $estado) ?></select>
     <select class="form-select" name="anio" data-autosubmit><option value="">Todo año de emisión</option><?= options(array_combine($anios, $anios), get('anio')) ?></select>
     <input class="form-control grow" name="b" value="<?= e(get('b')) ?>" placeholder="N.º factura, cliente, NIT o concepto">
@@ -122,7 +142,7 @@ $anios = range((int)date('Y'), (int)date('Y') - 5);
     </div>
   </form>
   <div class="tbl-wrap"><table class="tbl">
-    <thead><tr><th>Factura</th><?php if (!$emp): ?><th>Empresa</th><?php endif; ?><th>Cliente</th><th>Emisión</th><th>Vence</th><th class="r">Total</th><th class="r">Abonado</th><th class="r">Saldo</th><th>Estado</th><th></th></tr></thead>
+    <thead><tr><?= $th('numero') ?><?php if (!$emp): ?><th>Empresa</th><?php endif; ?><?= $th('cliente') ?><?= $th('emision') ?><?= $th('vence') ?><?= $th('total', 'r') ?><th class="r">Abonado</th><?= $th('saldo', 'r') ?><th>Estado</th><th></th></tr></thead>
     <tbody>
     <?php foreach ($rows as $r): $est = factura_estado($r); $dv = (int)floor((strtotime($hoy) - strtotime($r['fecha_vencimiento'])) / 86400); ?>
       <tr>

@@ -1,6 +1,6 @@
 # MAVAL — contexto del proyecto
 
-Documento para retomar el trabajo en un chat nuevo. Última actualización: 2026-12-05 (producción en **v1.26.2, BD v20**, igual al último commit).
+Documento para retomar el trabajo en un chat nuevo. Última actualización: 2026-12-06 (producción en **v1.26.3, BD v20**, igual al último commit).
 
 ## Qué es
 Aplicación web **PHP 8.1+ / MySQL (PDO)**, sin Composer ni Node. Mesa de ayuda (tickets) con avisos por correo, inventario de cómputo y otros equipos (incluye aires acondicionados), planeador de mantenimiento con informes para el cliente, órdenes e informes de servicio, bóvedas de claves, roles y permisos, cotizaciones con PDF y envío por correo, gastos, presupuesto, cartera (facturas y abonos) y entradas de dinero. Producción: https://maval.solucioneseys.co (Namecheap, hosting compartido con cPanel).
@@ -27,7 +27,7 @@ Aplicación web **PHP 8.1+ / MySQL (PDO)**, sin Composer ni Node. Mesa de ayuda 
 ## Estructura
 - `index.php`: enrutador. `?p=<pagina>` carga `app/pages/<pagina>.php` (lista blanca en el propio `index.php`), exige login y valida CSRF.
 - `login.php`, `logout.php`, `instalar.php` (instalador; en producción ya se eliminó la ejecución, aquí queda `instalar.php.old`), `archivo.php` (entrega de adjuntos con permiso).
-- `app/bootstrap.php`: núcleo (config, PDO, sesión, CSRF, auth, permisos `can()`/`require_perm()`, migraciones, catálogos, `MONEDAS`, `usuario_firma()`). `APP_VERSION` 1.26.2, `DB_VERSION` 20. Función `q()` para consultas preparadas, `db()` para el PDO.
+- `app/bootstrap.php`: núcleo (config, PDO, sesión, CSRF, auth, permisos `can()`/`require_perm()`, migraciones, catálogos, `MONEDAS`, `usuario_firma()`). `APP_VERSION` 1.26.3, `DB_VERSION` 20. Función `q()` para consultas preparadas, `db()` para el PDO.
 - `app/pages/`: una página por módulo (tickets, inventario, computo*, importar, mantenimiento*, mant_publicados, cotizacion*, informe*, orden*, boveda*, usuarios, roles, rol_form, empresas*, config_correo, gastos, estadisticas, presupuesto, categorias, cartera*, factura*, ingresos, por_facturar*, perfil, inicio). La lista blanca está en `index.php`.
 - `app/computo.php`, `app/importar.php`, `app/masivo.php`: lógica de inventario de cómputo, importación masiva Excel/CSV y acciones masivas.
 - `app/mail.php` (SMTP propio sin dependencias, ajustes en tabla `ajustes`, plantilla HTML, `despues()` envía tras responder), `app/notificaciones.php` (avisos de tickets y recordatorios de mantenimiento), `app/mantenimiento.php` (lógica del planeador), `app/cotizaciones.php` (totales, datos del emisor y PDF de cotizaciones en 2 formatos), `cron.php` (tarea diaria de recordatorios).
@@ -139,6 +139,8 @@ empresas, usuarios, login_intentos, equipos, equipo_software, equipo_movimientos
 - Imágenes de firma generadas para el administrador: `C:\Users\jalvarez\Documents\firmas\` (se usa la opción 1; no van al repositorio).
 - Producción: los 14 mantenimientos del 23/11/2026 de SERVICIOS TRANSPORTE Y LOGISTICA S.A.S. quedaron registrados **sin técnico**, con repetición semestral (siguiente 24/05/2027).
 - Pendiente del usuario: reemplazar el informe publicado `IM-0002` (salió sin firma) publicando uno nuevo, y comprobar la firma en producción. El aviso por correo al publicar no se ha probado.
+- v1.26.3 (2026-12-06): *Cartera* se puede ordenar haciendo clic en los encabezados Factura (por la parte numérica), Cliente, Emisión, Vence, Total y Saldo (`orden` y `dir` en la URL; también aplica al Excel). Por defecto, vencimiento más próximo primero.
+- **Agente de inventario (en pausa por el usuario, 2026-12-06), sin commit ni producción:** en el árbol de trabajo local hay archivos nuevos (`agente.php`, `app/agentes.php`, `app/pages/agentes.php`) y cambios en `bootstrap.php` (v1.27.0, BD v21), `index.php`, `layout_top.php`, `equipo.php` y `sql/schema.sql`. El agente de Windows y su instalador `.exe` están fuera del repositorio en la carpeta `maval-agente` del perfil del usuario. Al retomarlo: el `bootstrap.php` local trae esos cambios, así que no se debe desplegar tal cual sin querer subir también el agente (BD de producción pasaría a v21: respaldar antes).
 - Pruebas en local: usar usuarios y registros de prueba identificables y borrar **solo** esos (una limpieza general borró un informe local que no era de la prueba).
 - **Piloto en Rust (suspendido por el usuario el 2026-12-04):** `C:\Users\jalvarez\maval-rust` (fuera del repositorio, solo lectura, 127.0.0.1:8765, sin inicio de sesión: no publicar). Rust 1.100.1 GNU instalado en el perfil. El hosting compartido de Namecheap prohíbe procesos permanentes; migrar exigiría un VPS. No hacer nada más sin que el usuario lo pida.
 
